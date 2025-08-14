@@ -1,0 +1,422 @@
+{% load generator_tags static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quicky - Generate Custom Data</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
+    <style>
+        .attribute-section {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+        }
+        .attribute-table {
+            width: 100%;
+        }
+        .person-section {
+            background-color: #f8f9fa;
+        }
+        .object-section {
+            background-color: #e9f3ff;
+        }
+        .place-section {
+            background-color: #e7f7e7;
+        }
+        .event-section {
+            background-color: #fff3e0;
+        }
+        .post-section {
+            background-color: #f3e5f5;
+        }
+        .common-section {
+            background-color: #e0f7fa;
+        }
+        .custom-attr-row {
+            background-color: #f8f9fa;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 5px;
+        }
+        .section-title {
+            font-size: 1.25rem;
+            margin-bottom: 15px;
+        }
+        .info-tooltip {
+            cursor: pointer;
+            color: #007bff;
+        }
+    </style>
+</head>
+<body>
+
+<!-- show messages if any -->
+{% if messages %}
+    <div class="messages">
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }}">
+                {{ message }}
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}
+
+<div class="container mt-4">
+    <h1 class="mb-4">Quicky - Generate Custom Data</h1>
+    
+    <form id="generate-data-form" method="post">
+        {% csrf_token %}
+        
+        <!-- Dataset name and count -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <label for="dataset_name" class="form-label">Dataset Name</label>
+                <input type="text" class="form-control" id="dataset_name" name="dataset_name" value="data">
+                <div class="form-text">The name for your generated data (e.g., users, products, etc.)</div>
+            </div>
+            <div class="col-md-6">
+                <label for="record_count" class="form-label">Number of Records</label>
+                <input type="number" class="form-control" id="record_count" name="record_count" value="10" min="1" max="1000">
+                <div class="form-text">How many records to generate (max 1000)</div>
+            </div>
+        </div>
+        
+        <!-- Attribute selection sections -->
+        <h5 class="mb-3">Select Attributes:</h5>
+        
+        {% for category in categories %}
+            <div class="attribute-section {{ category }}-section">
+                <h4 class="section-title">Suggested attributes related to {{ category|title }}</h4>
+                <div class="table-responsive">
+                    <table class="table attribute-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 5%"></th>
+                                <th style="width: 25%">Display Name</th>
+                                <th style="width: 25%">Name in JSON</th>
+                                <th style="width: 25%">Data Type</th>
+                                <th style="width: 20%">Details</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for attribute in attributes_by_category|get_item:category %}
+                                <tr>
+                                    <td>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="selected_attributes" 
+                                                value="{{ attribute.id }}" id="attr_{{ attribute.id }}">
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <label for="attr_{{ attribute.id }}">{{ attribute.display_name }}</label>
+                                    </td>
+                                    <td><code>{{ attribute.name }}</code></td>
+                                    <td><span class="text-primary">{{ attribute.attribute_type.display_name }}</span></td>
+                                    <td>
+                                        {% if attribute.attribute_type.description %}
+                                            <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                data-bs-toggle="tooltip" title="{{ attribute.attribute_type.description }}">
+                                                <i class="bi bi-info-circle"></i>
+                                            </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        {% endfor %}
+        
+        <!-- Custom attributes section -->
+        <div class="attribute-section" style="background-color: #f5f5f5;">
+            <h4 class="section-title">Custom Attributes</h4>
+            <div id="custom-attributes-container">
+                <!-- Custom attributes will be added here dynamically -->
+            </div>
+            <button type="button" class="btn btn-outline-primary mt-3" id="add-custom-attribute-btn">
+                <i class="bi bi-plus-circle"></i> Add Custom Attribute
+            </button>
+        </div>
+        
+        <hr class="my-4">
+        
+        <!-- Export options and submit buttons -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <label for="export_format" class="form-label">Export Format</label>
+                <select class="form-select" id="export_format" name="export_format">
+                    <option value="json">JSON</option>
+                    <option value="csv">CSV</option>
+                    <option value="excel">Excel (.xlsx)</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="d-flex gap-3">
+            <button type="submit" name="action" value="generate" class="btn btn-primary">Generate</button>
+            <button type="submit" name="action" value="export" class="btn btn-success">Export</button>
+        </div>
+    </form>
+    
+    <!-- Results container (will be shown after generation) -->
+    <div class="mt-5" id="results-container" style="display: none;">
+        <h3>Generated Data</h3>
+        <div class="mb-3">
+            <button class="btn btn-sm btn-outline-secondary" id="copy-json-btn">Copy JSON</button>
+        </div>
+        <pre id="json-result" class="bg-light p-3 rounded"></pre>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    $(document).ready(function() {
+        // Initialize tooltips
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
+        var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl)
+        });
+        
+        // Add custom attribute functionality
+        $("#add-custom-attribute-btn").click(function() {
+            const customAttrCount = $("#custom-attributes-container .custom-attr-row").length;
+            
+            // Create dropdown options from all attribute types
+            let attributeTypeOptions = '<option value="">Select a data type</option>';
+            
+            {% for attr_type in attribute_types %}
+            attributeTypeOptions += `<option value="{{ attr_type.name }}" 
+                                            data-type="{{ attr_type.data_type }}" 
+                                            data-options='{{ attr_type.options|default:"null"|safe }}'>
+                                        {{ attr_type.display_name }}
+                                    </option>`;
+            {% endfor %}
+            
+            // Create a new custom attribute row
+            const customAttrRow = `
+                <div class="custom-attr-row p-3 mb-3">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Attribute Name (in JSON)</label>
+                            <input type="text" class="form-control" name="custom_attr_name_${customAttrCount}" placeholder="e.g., employee_id">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Display Name</label>
+                            <input type="text" class="form-control" name="custom_attr_display_${customAttrCount}" placeholder="e.g., Employee ID">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Data Type</label>
+                            <select class="form-select custom-attr-type" name="custom_attr_type_${customAttrCount}" data-index="${customAttrCount}">
+                                ${attributeTypeOptions}
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <!-- Options container will be shown based on selected type -->
+                    <div class="custom-options-container mt-3" id="custom_options_${customAttrCount}" style="display: none;">
+                        <!-- Options will be added dynamically based on selected type -->
+                    </div>
+                    
+                    <button type="button" class="btn btn-sm btn-outline-danger mt-3 remove-custom-attr">Remove</button>
+                </div>
+            `;
+            
+            $("#custom-attributes-container").append(customAttrRow);
+        });
+        
+        // Remove custom attribute
+        $(document).on("click", ".remove-custom-attr", function() {
+            $(this).closest(".custom-attr-row").remove();
+        });
+        
+        // Show appropriate options based on selected custom data type
+        $(document).on("change", ".custom-attr-type", function() {
+            const selectedOption = $(this).find("option:selected");
+            const selectedType = selectedOption.data("type");
+            const options = selectedOption.data("options");
+            const index = $(this).data("index");
+            const optionsContainer = $(`#custom_options_${index}`);
+            
+            optionsContainer.empty();
+            
+            // Handle predefined attribute types with their options
+            if (selectedType === "integer_range" && options) {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-12">
+                            <p class="text-info">This will generate random integers between ${options.min} and ${options.max}</p>
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "float_range" && options) {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-12">
+                            <p class="text-info">This will generate random floating point numbers between ${options.min} and ${options.max}</p>
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "choice" && options) {
+                const choicesList = Array.isArray(options) ? options.join(", ") : "Options not available";
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-12">
+                            <p class="text-info">This will select randomly from: ${choicesList}</p>
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            // Custom types that need user input
+            else if (selectedType === "fixed_integer") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Integer Value</label>
+                            <input type="number" class="form-control" name="custom_option_value_${index}" placeholder="e.g., 42">
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            } 
+            else if (selectedType === "fixed_float") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Float Value</label>
+                            <input type="number" step="0.01" class="form-control" name="custom_option_value_${index}" placeholder="e.g., 3.14">
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "fixed_text") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Text Value</label>
+                            <input type="text" class="form-control" name="custom_option_value_${index}" placeholder="e.g., Hello World">
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "custom_integer_range") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Minimum Value</label>
+                            <input type="number" class="form-control" name="custom_option_min_${index}" placeholder="e.g., 1">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Maximum Value</label>
+                            <input type="number" class="form-control" name="custom_option_max_${index}" placeholder="e.g., 100">
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "custom_float_range") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-6">
+                            <label class="form-label">Minimum Value</label>
+                            <input type="number" step="0.01" class="form-control" name="custom_option_min_${index}" placeholder="e.g., 0.1">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Maximum Value</label>
+                            <input type="number" step="0.01" class="form-control" name="custom_option_max_${index}" placeholder="e.g., 9.9">
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType === "custom_item_from_list") {
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-12">
+                            <label class="form-label">Items (comma separated)</label>
+                            <input type="text" class="form-control" name="custom_option_items_${index}" placeholder="e.g., Item1, Item2, Item3">
+                            <div class="form-text">Enter comma-separated values to choose from</div>
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else if (selectedType) {
+                // For other predefined types that don't need additional configuration
+                optionsContainer.html(`
+                    <div class="row">
+                        <div class="col-md-12">
+                            <p class="text-info">Using predefined data type: ${selectedType}</p>
+                        </div>
+                    </div>
+                `);
+                optionsContainer.show();
+            }
+            else {
+                optionsContainer.hide();
+            }
+        });
+        
+        // Form submission handling
+        $("#generate-data-form").submit(function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            const submitBtn = $(document.activeElement);
+            const action = submitBtn.val();
+            
+            // If action is 'export', let the form submit normally
+            if (action === 'export') {
+                this.submit();
+                return;
+            }
+            
+            // For 'generate', handle via AJAX
+            $.ajax({
+                url: $(this).attr('action') || window.location.href,
+                type: 'POST',
+                data: formData,
+                processData: false,
+                contentType: false,
+                beforeSend: function() {
+                    // Add loading indicator
+                    submitBtn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Generating...');
+                },
+                success: function(data) {
+                    // Display the result
+                    const jsonResult = JSON.stringify(data, null, 2);
+                    $('#json-result').text(jsonResult);
+                    $('#results-container').show();
+                    
+                    // Enable copy button
+                    $('#copy-json-btn').on('click', function() {
+                        navigator.clipboard.writeText(jsonResult).then(function() {
+                            $(this).text('Copied!');
+                            setTimeout(() => $(this).text('Copy JSON'), 2000);
+                        }.bind(this));
+                    });
+                },
+                error: function(xhr, status, error) {
+                    alert('Error generating data: ' + error);
+                },
+                complete: function() {
+                    // Remove loading indicator
+                    submitBtn.prop('disabled', false).text('Generate');
+                }
+            });
+        });
+    });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+venv/
+env/
+*.env
+
+# Django stuff:
+*.sqlite3
+db.sqlite3
+
+# Django migrations
+*/migrations/*.py
+*/migrations/*.pyc
+!*/migrations/__init__.py
+
+# Logs
+*.log
+
+# Static files
+staticfiles/
+static/
+
+# Media uploads
+media/
+
+# VSCode settings (optional)
+.vscode/
+
+# Mac OS
+.DS_Store
+
+# PyCharm
+.idea/
+
+# dotenv environment variables file
+.env
+
+# coverage reports
+htmlcov/
+.coverage
